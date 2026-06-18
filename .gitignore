@@ -1,0 +1,24 @@
+# Data too large for GitHub; download from NHTSA VOQ database, see project description
+FLAT_CMPL.txt
+data/
+
+# Outputs — figures committed selectively; results excluded
+outputs/results/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# IDE
+.idea/
+.venv/
+
+# OS
+.DS_Store
+Thumbs.db
