@@ -4,6 +4,8 @@ My goal here is to apply what I know about estimating mortgage "failures" (defau
 Warranty analysts must be able to understand failure rates of vehicles or parts over time and attribute those failures to the unit's covariates.
 This allows the proper estimation of future failures and reserving for warranty claims/payouts.
 
+Broadly, this analysis uncovers what effect the change of transmission had on survival rates and claim costs between F-150 generations, when Ford moved from legacy 4-speed to 6-speed transmissions.
+
 _Note: I used Claude Code to help write and structure the code. This markdown and analysis was written entirely by me._
 
 ## Setup
@@ -14,9 +16,9 @@ In general, my understanding of the flow in survival analysis goes something lik
 
 1) Get and clean failure data, alongside total vehicle population over time (if available, I make strong assumptions here due to data limitations)
 2) Plot K-M curves with proper stratification; becomes true failure data reference
-3) Fit a Cox PH model on the data with the covariates included in NHTSA
-4) Fit a Weibull model on the data
-5) Use fitted Weibull distribution to simulate failures/claims 
+3) Fit a Cox PH model on the data with the covariates included in NHTSA; explains hazard relative to covariates
+4) Fit a Weibull model on the data; creates an estimate that allows for simulation
+5) Use fitted Weibull distribution to simulate failures/claims and calculate necessary reserves
 
 ## Assumptions and Limitations
 Because I don't have access to an internal database of warranty claims, my data is very imperfect and requires many assumptions.
@@ -71,6 +73,7 @@ However, several of the generations were:
 
 Intuitively, this lines up with our earlier exploration of the KM curves.
 **Gen 11's coefficient is positive, implying increasing hazard, while Gen 12 and 13 have negative coefficients, implying decreasing hazard, consistent with the transmission change that occurred between generations.**
+Gens 8, 9, and 14 appear insignificant, likely due to sparse data.
 
 Plotting the model's hazard ratios demonstrates this result:
 
@@ -103,4 +106,59 @@ _Technical note: Because AFT models predict failure time, all coefficients are p
 
 Also significant was the fit's $\beta = 1.187$, again indicating wear-out (which is expected behavior).
 
-### Next in line: Using estimates for cost projection
+### Cost Projection
+Now that we have a model fit to estimate claim frequency over time, we can use that estimate to project future claims and reserve for them.
+The question begins as "What vehicles are under warranty and how many claims might we expect per year moving forward?", followed by "And how expensive will those claims be?"
+
+From the Weibull itself we have an analogue to the Loss Development Factor in IBNR actuarial estimation.
+Based on the CDF of the distribution, what's the cumulative increase between right now and the end of the warranty period?
+This gives a multiplicative factor that we can use to project total claims in the warranty period given what we've observed so far.
+
+Mathematically, for cohort $c$,
+$$LDF(c)=\frac{F(t_{end})-F(t_{current})}{F(t_{current})} $$
+where $F(t)$ is the CDF of our Weibull up to time $t$. Then if we've seen $n$ claims until now, the total future claims is $n\times LDF(c)$.
+This expresses our expected future claims as a percentage of the claims we've already seen, a claim-based version of the loss triangle in IBNR.
+_Note: This is not exactly the same as the actuarial loss development factor. I have adapted it here to fit the above mathematical construction._
+
+For example, we've seen 3 complaints so far for model year 2023 vehicles; with an LDF of $0.96$, we expect to see about 3 more complaints within the warranty period.
+
+Calculating this for each model year is straightforward and deterministic based on the Weibull's parameters.
+A strong assumption I will make is that claim cost will come from the lognormal distribution, s.t. $\ln Cost \sim \mathcal{N}(\$2500, 0.15)$.
+This isn't really calibrated on any actual repair data, but is rather a placeholder for a better cost estimate.
+The lognormal distribution is generally good for right-skewed quantities like repair costs.
+
+Our expected future claim (IBNR) count for the extended 10-year warranty portfolio is $16.36$ based on our Weibull, and at an average of \$2,500 apiece, that puts our expected reserve at \$40,900.
+However, all of these parameters, including the Weibull parameter estimates, carry uncertainty.
+
+
+The power of Monte Carlo simulation is to simultaneously simulate our three sources of uncertainty--the two Weibull parameters (via their standard errors) and the cost amount (via its lognormal distribution)--and come up with a more robust distribution of possible payouts.
+Reserving for the average would, on the average (no pun intended), be fine, but we know that both claim count and cost are right-skewed; being caught flat-footed on the wrong side of the distribution could be disastrous financially.
+We might rather have a high degree of confidence to say that in 95% of simulations our reserves would cover claims.
+
+The simulation results are below, and demonstrate the right-skew of the potential reserve amounts.
+
+
+![](outputs/figures/mc_reserve_distribution.png)
+
+Choosing the confidence level is a professional judgment or regulatory requirement in many industries, but will result in something like $65-70K for the extended reserve.
+
+Finally, a quick sensitivity analysis on the claim cost mean parameter reveals the importance of its proper estimation.
+A \$1,000 difference in mean claim cost changes the 50-th percentile reserve by $\approx$\$15,000 for the extended warranty.
+
+![](outputs/figures/mc_cost_sensitivity.png)
+
+### (A Brief) Root Cause Analysis
+In general, many things changed between F-150 generations.
+However, because we are conditioning our complaint data on transmission failures, we have more freedom to understand how changes to the transmission between generations impact survival and cost.
+
+Moving from the 4-speed to the 6-speed transmission provided several benefits for the F-150's longevity.
+A few of the major changes include:
+- Closer gear ratios between speeds
+- Removing transmission bands, less mechanical complexity
+- Increased torque for towing and hauling
+
+With greater data, like an actual warranty database, this analysis could be re-done with true survival curves and better covariates to create an even better picture as to the mechanical changes between generations and how that impacts survival.
+
+
+
+
